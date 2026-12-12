@@ -7,6 +7,7 @@ import type { OwnedChildProcesses } from '../lib/ownedChildProcesses.js'
 import type { Logger } from '../types.js'
 import { StatefulSession } from './statefulSession.js'
 import { spawn } from 'child_process'
+import { requestBearer, requestSource } from '../lib/requestBearer.js'
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 
 /**
@@ -21,6 +22,7 @@ export class StatefulSessions {
   // ordinary HTTP header, before any session existed. A Map has no such
   // inheritance, which fixes the class rather than the names.
   private readonly transports = new Map<string, StreamableHTTPServerTransport>()
+  private readonly tokens = new WeakMap<StreamableHTTPServerTransport, string>()
   private readonly liveness = new Map<string, SessionLivenessProbe>()
   // Each session's open responses (its POSTs and its GET stream), so its child
   // is held while any of them is backed up.
@@ -121,6 +123,7 @@ export class StatefulSessions {
   // liveness probe. The transport is registered once the SDK assigns the
   // session its id.
   private async open(
+    req: express.Request,
     res: express.Response,
   ): Promise<StreamableHTTPServerTransport> {
     const session = await StatefulSession.open(
@@ -132,13 +135,14 @@ export class StatefulSessions {
         this.openResponses.set(transport, responses)
         return startServer(
           spawn,
-          this.source,
+          requestSource(this.source, req),
           this.children,
           this.logger,
           'Session',
         )
       },
     )
+    this.tokens.set(session.transport, requestBearer(req))
     return session.transport
   }
 
@@ -151,11 +155,15 @@ export class StatefulSessions {
     if (sessionId && this.transports.has(sessionId)) {
       // Reuse existing transport
       transport = this.transports.get(sessionId)!
+      if (this.tokens.get(transport) !== requestBearer(req)) {
+        res.status(401).send('Unauthorized')
+        return
+      }
       this.liveness.get(sessionId)?.requestStarted()
       // Increment session access count
       this.counter?.inc(sessionId, 'POST request for existing session')
     } else if (!sessionId && isInitializeRequest(req.body)) {
-      transport = await this.open(res)
+      transport = await this.open(req, res)
     } else {
       rejectSession(res, sessionId)
       return
@@ -188,6 +196,12 @@ export class StatefulSessions {
     }
 
     // Increment session access count
+    if (
+      this.tokens.get(this.transports.get(sessionId)!) !== requestBearer(req)
+    ) {
+      res.status(401).send('Unauthorized')
+      return
+    }
     this.counter?.inc(sessionId, `${req.method} request for existing session`)
 
     if (req.method === 'GET') {

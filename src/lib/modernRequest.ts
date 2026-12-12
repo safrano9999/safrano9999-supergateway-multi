@@ -57,6 +57,7 @@ export class ModernRequest {
       reused: Reused
       child: ModernChild
       retained: RetainedChildren
+      requestScope?: string
       active: Set<() => Promise<void>>
       children: OwnedChildProcesses
       toolNames?: ToolNames
@@ -206,7 +207,7 @@ export class ModernRequest {
       ...message,
       result: {
         ...message.result,
-        requestState: retained.retain(state.value, child),
+        requestState: retained.retain(state.value, child, this.at.requestScope),
       },
     }
   }

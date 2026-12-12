@@ -15,6 +15,7 @@ import { OwnedChildProcesses } from '../lib/ownedChildProcesses.js'
 import { modernRelayFor } from '../lib/modernHttp.js'
 import { streamableHttpApp } from '../lib/streamableHttpApp.js'
 import express from 'express'
+import { bearerEnv, requestBearer } from '../lib/requestBearer.js'
 import { spawn } from 'child_process'
 import { StatefulSessions } from './statefulSessions.js'
 
@@ -105,6 +106,16 @@ export function stdioToStatefulStreamableHttpMount(
   })
 
   const sessions = new StatefulSessions(args, children, logger, sessionTimeout)
+
+  if (bearerEnv) {
+    app.use(streamableHttpPath, (req, res, next) => {
+      if (!requestBearer(req)) {
+        res.status(401).send('Unauthorized')
+        return
+      }
+      next()
+    })
+  }
 
   // Handle POST requests for client-to-server communication
   app.post(streamableHttpPath, async (req, res) => {

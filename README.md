@@ -1,5 +1,9 @@
 ![Supergateway: Run stdio MCP servers over SSE and WS](https://raw.githubusercontent.com/supercorp-ai/supergateway/main/supergateway.png)
 
+## Safrano multi-session fork
+
+This fork is based on Supergateway 4.4.0. To bind stateful Streamable HTTP sessions to a bearer token, set `SUPERGATEWAY_BEARER_ENV` to the name of the environment variable your local stdio server reads. For Hibiscus, use `HIBISCUS_MCP_REQUEST_BEARER`. The client sends its token in the HTTP Authorization header. The gateway passes it to the child process and requires the same token for subsequent session requests and continuations. The backend authenticates the token.
+
 **Supergateway** runs **MCP stdio-based servers** over **SSE (Server-Sent Events)** or **WebSockets (WS)** with one command. This is useful for remote access, debugging, or connecting to clients when your MCP server only supports stdio.
 
 Questions, ideas or just want to chat? Join the community on [Discord](https://discord.gg/CudcAH53yF).

@@ -31,6 +31,7 @@ import {
 import { PerRequestHTTPServerTransport } from './modernSdk.js'
 import { type Reused, ModernRequest } from './modernRequest.js'
 import type { ServerSource } from './serverSource.js'
+import { requestBearer, withRequestBearer } from './requestBearer.js'
 
 export function createModernHttp(
   args: {
@@ -60,7 +61,11 @@ export function createModernHttp(
   // server, or the servers combined, told what the client's request declared.
   const childFor = (req: Request): ModernChild => {
     if (args.stdioCmd !== undefined)
-      return new OwnedStdioTransport(args.stdioCmd, children, logger)
+      return new OwnedStdioTransport(
+        withRequestBearer(args.stdioCmd, req),
+        children,
+        logger,
+      )
     const declared = {
       version: headerValue(req)('mcp-protocol-version'),
       params: paramHeaders(req),
@@ -95,7 +100,11 @@ export function createModernHttp(
       let reused: Reused
       if (isContinuationHandle(continuation)) {
         const client = whileConnected(res)
-        reused = await retained.take(continuation, client.signal)
+        reused = await retained.take(
+          continuation,
+          client.signal,
+          requestBearer(req),
+        )
         client.done()
         if (!reused) {
           await transport.close()
@@ -116,6 +125,7 @@ export function createModernHttp(
         reused,
         child: reused?.child ?? childFor(req),
         retained,
+        requestScope: requestBearer(req),
         active,
         children,
         toolNames,

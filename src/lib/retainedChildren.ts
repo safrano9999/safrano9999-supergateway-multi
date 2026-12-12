@@ -10,6 +10,7 @@ export const isContinuationHandle = (state: unknown): state is string =>
 
 type Flow = {
   child: ModernChild
+  scope?: string
   handles: Set<string>
   waiters: Set<() => void>
   busy: boolean
@@ -39,10 +40,20 @@ export class RetainedChildren {
     return this.entries.size
   }
 
-  retain(state: string | undefined, child: ModernChild): string {
+  retain(
+    state: string | undefined,
+    child: ModernChild,
+    scope?: string,
+  ): string {
     let flow = this.flows.get(child)
     if (!flow) {
-      flow = { child, handles: new Set(), waiters: new Set(), busy: true }
+      flow = {
+        child,
+        scope,
+        handles: new Set(),
+        waiters: new Set(),
+        busy: true,
+      }
       this.flows.set(child, flow)
     }
     const handle = `sgw:${randomUUID()}`
@@ -63,10 +74,17 @@ export class RetainedChildren {
   async take(
     handle: string,
     signal?: AbortSignal,
+    scope?: string,
   ): Promise<{ child: ModernChild; state: string | undefined } | undefined> {
     for (;;) {
       const binding = this.entries.get(handle)
-      if (!binding || this.closed || signal?.aborted) return undefined
+      if (
+        !binding ||
+        binding.flow.scope !== scope ||
+        this.closed ||
+        signal?.aborted
+      )
+        return undefined
       const flow = binding.flow
       if (!flow.busy) {
         flow.busy = true
